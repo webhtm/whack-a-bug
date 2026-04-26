@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whack-a-Bug</title>
+<style>
+  body {
+    font-family: Trebuchet Ms;
+    background: #2d6a4f;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    margin: 0;
+    color: white;
+  }
+  .game-container {
+    background: #1b4d3e;
+    padding: 25px;
+    border-radius: 30px;
+    text-align: center;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    width: 90%;
+    max-width: 400px;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .score, .timer {
+    font-size: 24px;
+    font-weight: bold;
+    background: #00000033;
+    padding: 8px 20px;
+    border-radius: 10px;
+  }
+  .timer {
+    color: #ffd166;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin: 20px 0;
+  }
+  .hole {
+    width: 80px;
+    height: 80px;
+    background: #0a3d2b;
+    border-radius: 50%;
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: inset 0 5px 10px rgba(0,0,0,0.5);
+    transition: 0.1s;
+    font-size: 40px;
+  }
+  .hole:hover {
+    transform: scale(1.05);
+  }
+  .hole.active {
+    background: #2d1e0f;
+  }
+  button {
+    background: #f4a261;
+    border: none;
+    padding: 12px 30px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 10px;
+    cursor: pointer;
+    color: #1b4d3e;
+    margin-top: 15px;
+    transition:ease 0.3s;
+    font-family:trebuchet ms;
+  }
+  button:hover {
+    background: #e76f51;
+  }
+  button:active {
+      transform:scale(0.94);
+  }
+  .message {
+    font-size: 18px;
+    margin: 10px;
+    min-height: 28px;
+  }
+</style>
+</head>
+<body>
+<div class="game-container">
+  <h2>WHACK‑A‑BUG</h2>
+  <div class="header">
+    <div class="score">Score: <span id="scoreDisplay">0</span></div>
+    <div class="timer">⏱ <span id="timerDisplay">30</span>s</div>
+  </div>
+  <div class="grid" id="grid">
+    <!-- 9 holes -->
+  </div>
+  <div class="message" id="message"></div>
+  <button id="startButton">Start Game</button>
+</div>
+
+<script>
+  const holes = 9;
+  const gridEl = document.getElementById('grid');
+  const scoreDisplay = document.getElementById('scoreDisplay');
+  const timerDisplay = document.getElementById('timerDisplay');
+  const messageEl = document.getElementById('message');
+  const startBtn = document.getElementById('startButton');
+
+  let score = 0;
+  let timeLeft = 30;
+  let activeBugs = {}; // { holeIndex: {type, timeoutId} }
+  let gameRunning = false;
+  let gameInterval = null;
+  let countdownInterval = null;
+
+  // build grid
+  for (let i = 0; i < holes; i++) {
+    const hole = document.createElement('div');
+    hole.className = 'hole';
+    hole.dataset.index = i;
+    hole.addEventListener('click', () => whackHole(i));
+    gridEl.appendChild(hole);
+  }
+
+  function getHoleEl(index) {
+    return document.querySelector(`.hole[data-index='${index}']`);
+  }
+
+  function startGame() {
+    // reset
+    score = 0;
+    timeLeft = 30;
+    activeBugs = {};
+    gameRunning = true;
+    scoreDisplay.textContent = '0';
+    timerDisplay.textContent = timeLeft;
+    messageEl.textContent = '';
+    startBtn.disabled = true;
+
+    // clear any remaining bugs
+    document.querySelectorAll('.hole').forEach(h => {
+      h.classList.remove('active');
+      h.textContent = '';
+      clearTimeout(activeBugs[h.dataset.index]?.timeoutId);
+    });
+
+    // spawn bugs every ~1 second
+    gameInterval = setInterval(spawnBug, 1000);
+    countdownInterval = setInterval(() => {
+      timeLeft--;
+      timerDisplay.textContent = timeLeft;
+      if (timeLeft <= 0) {
+        endGame();
+      }
+    }, 1000);
+  }
+
+  function spawnBug() {
+    if (!gameRunning) return;
+    // choose a random hole that is currently empty
+    const emptyHoles = [];
+    for (let i = 0; i < holes; i++) {
+      if (!activeBugs[i]) emptyHoles.push(i);
+    }
+    if (emptyHoles.length === 0) return;
+    const randomHole = emptyHoles[Math.floor(Math.random() * emptyHoles.length)];
+
+    // decide bug type
+    const rand = Math.random();
+    let type, emoji;
+    if (rand < 0.8) { // 80% roach
+      type = 'roach';
+      emoji = '🪳';
+    } else if (rand < 0.95) { // 15% ladybug
+      type = 'ladybug';
+      emoji = '🐞';
+    } else { // 5% golden
+      type = 'golden';
+      emoji = '🌟';
+    }
+
+    const holeEl = getHoleEl(randomHole);
+    holeEl.classList.add('active');
+    holeEl.textContent = emoji;
+
+    // bug disappears after 1.5 seconds if not clicked
+    const timeoutId = setTimeout(() => {
+      removeBug(randomHole);
+    }, 1500);
+
+    activeBugs[randomHole] = { type, timeoutId };
+  }
+
+  function removeBug(holeIndex) {
+    const bug = activeBugs[holeIndex];
+    if (!bug) return;
+    clearTimeout(bug.timeoutId);
+    const holeEl = getHoleEl(holeIndex);
+    holeEl.classList.remove('active');
+    holeEl.textContent = '';
+    delete activeBugs[holeIndex];
+  }
+
+  function whackHole(index) {
+    if (!gameRunning) return;
+    const bug = activeBugs[index];
+    if (!bug) {
+      // missed - do nothing (optional sound)
+      messageEl.textContent = 'Miss!';
+      setTimeout(() => { if (messageEl.textContent === 'Miss!') messageEl.textContent = ''; }, 300);
+      return;
+    }
+
+    let points = 0;
+    switch (bug.type) {
+      case 'roach': points = 10; break;
+      case 'ladybug': points = -5; break;
+      case 'golden': points = 50; break;
+    }
+    score += points;
+    scoreDisplay.textContent = score;
+    messageEl.textContent = bug.type === 'ladybug' ? '🐞 -5' : (bug.type === 'golden' ? '🌟 +50' : '🪳 +10');
+    setTimeout(() => { if (messageEl.textContent.includes('+') || messageEl.textContent.includes('-')) messageEl.textContent = ''; }, 500);
+
+    // remove the bug
+    removeBug(index);
+  }
+
+  function endGame() {
+    gameRunning = false;
+    clearInterval(gameInterval);
+    clearInterval(countdownInterval);
+    startBtn.disabled = false;
+
+    // remove all active bugs
+    Object.keys(activeBugs).forEach(idx => removeBug(parseInt(idx)));
+    messageEl.textContent = `Game Over! Final Score: ${score}`;
+  }
+
+  startBtn.addEventListener('click', startGame);
+
+  // optional: start automatically? We'll keep manual start.
+</script>
+</body>
+</html>
